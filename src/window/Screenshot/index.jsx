@@ -2,8 +2,8 @@ import React, { useEffect, useState, useRef, useLayoutEffect } from 'react';
 import { appCacheDir, join } from '@tauri-apps/api/path';
 import { currentMonitor } from '@tauri-apps/api/window';
 import { convertFileSrc } from '@tauri-apps/api/tauri';
-import { appWindow } from '@tauri-apps/api/window';
-import { emit } from '@tauri-apps/api/event';
+import { appWindow, getAll } from '@tauri-apps/api/window';
+import { emit, listen } from '@tauri-apps/api/event';
 import { warn } from 'tauri-plugin-log-api';
 import { invoke } from '@tauri-apps/api';
 import { useTranslation } from 'react-i18next';
@@ -74,6 +74,16 @@ const stamp = () => {
     )}`;
 };
 
+// One screenshot window per monitor ("screenshot", "screenshot_1", ...). Cancelling in any of them
+// closes them all; starting a selection in one closes the others.
+const isMain = appWindow.label === 'screenshot';
+const closeAll = () => {
+    for (const w of getAll()) {
+        if (w.label.startsWith('screenshot') && w.label !== appWindow.label) void w.close();
+    }
+    void appWindow.close();
+};
+
 export default function Screenshot() {
     const { t } = useTranslation();
     const [imgurl, setImgurl] = useState('');
@@ -138,8 +148,17 @@ export default function Screenshot() {
             }
             if (!ready) await invoke('screenshot', { x: position.x, y: position.y });
             const dir = await appCacheDir();
-            setImgurl(convertFileSrc(await join(dir, 'pot_screenshot.png')));
+            setImgurl(convertFileSrc(await join(dir, `pot_screenshot_${position.x}_${position.y}.png`)));
         })();
+    }, []);
+
+    useEffect(() => {
+        const un = listen('screenshot_claim', (e) => {
+            if (e.payload !== appWindow.label) void appWindow.close();
+        });
+        return () => {
+            void un.then((f) => f());
+        };
     }, []);
 
     const imgReady = () => imgRef.current && imgRef.current.complete && imgRef.current.naturalWidth > 0;
@@ -181,7 +200,7 @@ export default function Screenshot() {
             warn('Screenshot area is too small');
             await appWindow.close();
         } else {
-            await invoke('cut_image', { left, top, width, height });
+            await invoke('cut_image', { left, top, width, height, x: monitorRef.current.position.x, y: monitorRef.current.position.y });
             await emit('success');
             await appWindow.close();
         }
@@ -287,7 +306,7 @@ export default function Screenshot() {
             if (textEdit) return; // the text box handles its own keys
             const ctrl = e.ctrlKey || e.metaKey;
             if (e.key === 'Escape') {
-                void appWindow.close();
+                closeAll();
             } else if (e.key === 'Enter' && phase === 'adjust' && rect) {
                 void finish(rect);
             } else if (phase === 'edit') {
@@ -324,10 +343,11 @@ export default function Screenshot() {
 
     const onMouseDown = (e) => {
         if (e.buttons !== 1) {
-            void appWindow.close();
+            closeAll();
             return;
         }
         if (phase === 'adjust' || phase === 'edit') return;
+        void emit('screenshot_claim', appWindow.label);
         drag.current = { type: 'new', startX: e.clientX, startY: e.clientY };
         setRect({ l: e.clientX, t: e.clientY, r: e.clientX, b: e.clientY });
         setPhase('drag');
@@ -411,7 +431,7 @@ export default function Screenshot() {
 
     const drawDown = (e) => {
         if (e.button === 2) {
-            void appWindow.close();
+            closeAll();
             return;
         }
         if (e.button !== 0) return;
@@ -592,7 +612,7 @@ export default function Screenshot() {
                 onLoad={() => {
                     if (imgurl !== '' && imgRef.current.complete) {
                         void appWindow.show();
-                        void appWindow.setFocus();
+                        if (isMain) void appWindow.setFocus();
                         void appWindow.setResizable(false);
                         void loadWindows();
                     }
@@ -862,7 +882,7 @@ export default function Screenshot() {
                         <Sep />
                         <Btn
                             title={t('screenshot.cancel')}
-                            onClick={() => appWindow.close()}
+                            onClick={closeAll}
                         >
                             <LuX />
                         </Btn>

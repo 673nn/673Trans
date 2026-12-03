@@ -1,5 +1,31 @@
 use log::info;
 
+/// One captured image per monitor, named by the monitor's top-left corner (physical px).
+pub fn shot_file_name(x: i32, y: i32) -> String {
+    format!("pot_screenshot_{}_{}.png", x, y)
+}
+
+/// Capture every monitor (before any screenshot window exists).
+pub fn capture_all() {
+    use crate::APP;
+    use dirs::cache_dir;
+    use screenshots::{Compression, Screen};
+    use std::fs;
+    let Ok(screens) = Screen::all() else { return };
+    let handle = APP.get().unwrap();
+    let mut dir = cache_dir().expect("Get Cache Dir Failed");
+    dir.push(&handle.config().tauri.bundle.identifier);
+    let _ = fs::create_dir_all(&dir);
+    for screen in screens {
+        let info = screen.display_info;
+        if let Ok(image) = screen.capture() {
+            if let Ok(buffer) = image.to_png(Compression::Fast) {
+                let _ = fs::write(dir.join(shot_file_name(info.x, info.y)), buffer);
+            }
+        }
+    }
+}
+
 #[tauri::command]
 pub fn screenshot(x: i32, y: i32) {
     use crate::APP;
@@ -19,7 +45,7 @@ pub fn screenshot(x: i32, y: i32) {
                 // 创建目录
                 fs::create_dir_all(&app_cache_dir_path).expect("Create Cache Dir Failed");
             }
-            app_cache_dir_path.push("pot_screenshot.png");
+            app_cache_dir_path.push(shot_file_name(x, y));
 
             let image = screen.capture().unwrap();
             let buffer = image.to_png(Compression::Fast).unwrap();

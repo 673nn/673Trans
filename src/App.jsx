@@ -141,5 +141,6 @@ export default function App() {
         }
     }, [appFont, appFallbackFont, appFontSize]);
 
-    return <BrowserRouter>{windowMap[appWindow.label]}</BrowserRouter>;
+    const key = appWindow.label.startsWith('screenshot') ? 'screenshot' : appWindow.label;
+    return <BrowserRouter>{windowMap[key]}</BrowserRouter>;
 }

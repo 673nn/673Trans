@@ -21,13 +21,21 @@ pub fn reload_store() {
 }
 
 #[tauri::command]
-pub fn cut_image(left: u32, top: u32, width: u32, height: u32, app_handle: tauri::AppHandle) {
+pub fn cut_image(
+    left: u32,
+    top: u32,
+    width: u32,
+    height: u32,
+    x: Option<i32>,
+    y: Option<i32>,
+    app_handle: tauri::AppHandle,
+) {
     use dirs::cache_dir;
     use image::GenericImage;
     info!("Cut image: {}x{}+{}+{}", width, height, left, top);
     let mut app_cache_dir_path = cache_dir().expect("Get Cache Dir Failed");
     app_cache_dir_path.push(&app_handle.config().tauri.bundle.identifier);
-    app_cache_dir_path.push("pot_screenshot.png");
+    app_cache_dir_path.push(crate::screenshot::shot_file_name(x.unwrap_or(0), y.unwrap_or(0)));
     if !app_cache_dir_path.exists() {
         return;
     }

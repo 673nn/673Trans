@@ -105,7 +105,7 @@ fn build_window(label: &str, title: &str) -> (Window, bool) {
             }
             let window = builder.build().unwrap();
 
-            if label != "screenshot" {
+            if !label.starts_with("screenshot") {
                 #[cfg(not(target_os = "linux"))]
                 set_shadow(&window, true).unwrap_or_default();
             }
@@ -391,14 +391,58 @@ pub fn recognize_window() {
 // window closes open menus and dropdowns, so they would be missing from the capture.
 static PRECAPTURED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// true once: the screenshot window then skips its own capture.
+/// true when the screens were already captured: the screenshot windows (one per monitor) then
+/// skip their own capture.
 #[tauri::command]
 pub fn take_precapture() -> bool {
-    PRECAPTURED.swap(false, std::sync::atomic::Ordering::SeqCst)
+    PRECAPTURED.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+// What to run after a region was picked ("success" from whichever screenshot window was used).
+type ShotDone = Box<dyn FnOnce() + Send>;
+static SHOT_DONE: std::sync::Mutex<Option<ShotDone>> = std::sync::Mutex::new(None);
+static SHOT_LISTENER: std::sync::Once = std::sync::Once::new();
+
+#[cfg(not(target_os = "macos"))]
+fn on_shot_success(f: ShotDone) {
+    *SHOT_DONE.lock().unwrap() = Some(f);
+    SHOT_LISTENER.call_once(|| {
+        APP.get().unwrap().listen_global("success", |_| {
+            let f = SHOT_DONE.lock().unwrap().take();
+            if let Some(f) = f {
+                f();
+            }
+        });
+    });
+}
+
+/// An extra full-screen screenshot window on another monitor ("screenshot_1", ...).
+#[cfg(not(target_os = "macos"))]
+fn extra_screenshot_window(label: &str, monitor: &Monitor) {
+    let app_handle = APP.get().unwrap();
+    if let Some(w) = app_handle.get_window(label) {
+        let _ = w.close();
+    }
+    let Ok(window) = tauri::WindowBuilder::new(app_handle, label, tauri::WindowUrl::App("index.html".into()))
+        .additional_browser_args("--disable-web-security")
+        .title("Screenshot")
+        .transparent(true)
+        .decorations(false)
+        .skip_taskbar(true)
+        .focused(false)
+        .visible(false)
+        .build()
+    else {
+        return;
+    };
+    let _ = window.set_position(*monitor.position());
+    let _ = window.set_fullscreen(true);
+    let _ = window.set_always_on_top(true);
 }
 
 #[cfg(not(target_os = "macos"))]
 fn screenshot_window() -> Window {
+    let main_pos;
     {
         use mouse_position::mouse_position::{Mouse, Position};
         let pos = match Mouse::get_mouse_position() {
@@ -406,9 +450,17 @@ fn screenshot_window() -> Window {
             Mouse::Error => Position { x: 0, y: 0 },
         };
         let monitor = get_current_monitor(pos.x, pos.y);
-        let p = monitor.position();
-        crate::screenshot::screenshot(p.x, p.y);
+        crate::screenshot::capture_all();
         PRECAPTURED.store(true, std::sync::atomic::Ordering::SeqCst);
+        // one window per monitor, so any screen can be captured without moving the mouse there
+        main_pos = *monitor.position();
+        if let Ok(monitors) = get_daemon_window().available_monitors() {
+            let mut i = 0;
+            for m in monitors.iter().filter(|m| *m.position() != main_pos) {
+                i += 1;
+                extra_screenshot_window(&format!("screenshot_{i}"), m);
+            }
+        }
     }
     let (window, _exists) = build_window("screenshot", "Screenshot");
 
@@ -422,7 +474,11 @@ fn screenshot_window() -> Window {
     }
 
     #[cfg(not(target_os = "macos"))]
-    window.set_fullscreen(true).unwrap();
+    {
+        // physical position: the builder's logical one lands on the wrong screen with mixed DPI
+        let _ = window.set_position(main_pos);
+        window.set_fullscreen(true).unwrap();
+    }
 
     window.set_always_on_top(true).unwrap();
     window
@@ -496,12 +552,8 @@ pub fn ocr_recognize() {
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let window = screenshot_window();
-        let window_ = window.clone();
-        window.listen("success", move |event| {
-            recognize_window();
-            window_.unlisten(event.id())
-        });
+        let _ = screenshot_window();
+        on_shot_success(Box::new(|| recognize_window()));
     }
 }
 pub fn ocr_translate() {
@@ -531,12 +583,8 @@ pub fn ocr_translate() {
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let window = screenshot_window();
-        let window_ = window.clone();
-        window.listen("success", move |event| {
-            image_translate();
-            window_.unlisten(event.id())
-        });
+        let _ = screenshot_window();
+        on_shot_success(Box::new(|| image_translate()));
     }
 }
 
@@ -546,12 +594,8 @@ pub fn ocr_to_clipboard(action: &'static str) {
     set_shot_mode(action);
     #[cfg(not(target_os = "macos"))]
     {
-        let window = screenshot_window();
-        let window_ = window.clone();
-        window.listen("success", move |event| {
-            crate::sel_toolbar::hotkey_action(action.to_string());
-            window_.unlisten(event.id())
-        });
+        let _ = screenshot_window();
+        on_shot_success(Box::new(move || crate::sel_toolbar::hotkey_action(action.to_string())));
     }
     #[cfg(target_os = "macos")]
     let _ = action;
