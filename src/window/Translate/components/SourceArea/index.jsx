@@ -408,7 +408,7 @@ export default function SourceArea(props) {
     }, [textAreaRef]);
 
     return (
-        <div className={hideSource && windowType !== '[INPUT_TRANSLATE]' && 'hidden'}>
+        <div className={`relative ${hideSource && windowType !== '[INPUT_TRANSLATE]' ? 'hidden' : ''}`}>
             <Card
                 shadow='none'
                 className='bg-content1 rounded-[10px] mt-[1px] pb-0'
@@ -443,12 +443,12 @@ export default function SourceArea(props) {
                 </CardBody>
                 {!collapsed && (
                     <div
-                        className='group h-[8px] -mb-[4px] cursor-ns-resize flex items-center justify-center bg-content1'
+                        className='group h-[12px] -mb-[4px] cursor-ns-resize flex items-center justify-center bg-content1'
                         title={t('translate.resize_source')}
                         onPointerDown={startResize}
                         onDoubleClick={() => setSourceHeight(0)}
                     >
-                        <div className='w-[36px] h-[3px] rounded-full bg-default-300 opacity-0 group-hover:opacity-100 transition-opacity' />
+                        <div className='w-[48px] h-[4px] rounded-full bg-default-300 opacity-40 group-hover:opacity-100 transition-opacity' />
                     </div>
                 )}
 
@@ -559,6 +559,15 @@ export default function SourceArea(props) {
                     </Tooltip>
                 </CardFooter>
             </Card>
+            {/* the whole bottom edge of the box is a resize handle too */}
+            {!collapsed && (
+                <div
+                    className='absolute left-0 right-0 -bottom-[7px] h-[14px] cursor-ns-resize z-10'
+                    title={t('translate.resize_source')}
+                    onPointerDown={startResize}
+                    onDoubleClick={() => setSourceHeight(0)}
+                />
+            )}
             <Spacer y={2} />
         </div>
     );
