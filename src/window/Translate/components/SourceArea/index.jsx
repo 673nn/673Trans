@@ -46,6 +46,29 @@ export default function SourceArea(props) {
     const [hideSource] = useConfig('translate_hide_source', false);
     // Collapse the source text to one line (toggle in the footer, remembered); click the line to read it
     const [collapseSource, setCollapseSource] = useConfig('translate_collapse_source', false);
+    // Height of the source box, set by dragging its bottom edge (0 = automatic, up to 40% of the window)
+    const [sourceHeight, setSourceHeight] = useConfig('translate_source_height', 0);
+    const [dragHeight, setDragHeight] = useState(null);
+    const bodyRef = useRef(null);
+    const startResize = (e) => {
+        e.preventDefault();
+        const startY = e.clientY;
+        const startH = bodyRef.current?.offsetHeight ?? 100;
+        let h = startH;
+        const move = (ev) => {
+            h = Math.round(Math.min(Math.max(48, startH + ev.clientY - startY), window.innerHeight * 0.85));
+            setDragHeight(h);
+        };
+        const up = () => {
+            window.removeEventListener('pointermove', move);
+            window.removeEventListener('pointerup', up);
+            setSourceHeight(h);
+            setDragHeight(null);
+        };
+        window.addEventListener('pointermove', move);
+        window.addEventListener('pointerup', up);
+    };
+    const fixedHeight = dragHeight ?? (sourceHeight > 0 ? sourceHeight : null);
     const [peek, setPeek] = useState(false);
     const [ttsPluginInfo, setTtsPluginInfo] = useState();
     const [windowType, setWindowType] = useAtom(windowTypeAtom);
@@ -391,7 +414,11 @@ export default function SourceArea(props) {
                 className='bg-content1 rounded-[10px] mt-[1px] pb-0'
             >
                 <Toaster />
-                <CardBody className='bg-content1 p-[12px] pb-0 max-h-[40vh] overflow-y-auto'>
+                <CardBody
+                    ref={bodyRef}
+                    className={`bg-content1 p-[12px] pb-0 overflow-y-auto ${fixedHeight && !collapsed ? '' : 'max-h-[40vh]'}`}
+                    style={fixedHeight && !collapsed ? { height: fixedHeight, maxHeight: 'none' } : undefined}
+                >
                     {collapsed && (
                         <div
                             className={`text-[${appFontSize}px] text-default-500 cursor-pointer`}
@@ -414,6 +441,16 @@ export default function SourceArea(props) {
                         }}
                     />
                 </CardBody>
+                {!collapsed && (
+                    <div
+                        className='group h-[8px] -mb-[4px] cursor-ns-resize flex items-center justify-center bg-content1'
+                        title={t('translate.resize_source')}
+                        onPointerDown={startResize}
+                        onDoubleClick={() => setSourceHeight(0)}
+                    >
+                        <div className='w-[36px] h-[3px] rounded-full bg-default-300 opacity-0 group-hover:opacity-100 transition-opacity' />
+                    </div>
+                )}
 
                 <CardFooter className='bg-content1 rounded-none rounded-b-[10px] flex justify-between px-[12px] p-[5px]'>
                     <div className='flex justify-start'>

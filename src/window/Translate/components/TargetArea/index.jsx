@@ -12,6 +12,7 @@ import {
     Tooltip,
 } from '@nextui-org/react';
 import { BiCollapseVertical, BiExpandVertical } from 'react-icons/bi';
+import { LuPower } from 'react-icons/lu';
 import { BaseDirectory, readTextFile } from '@tauri-apps/api/fs';
 import { sendNotification } from '@tauri-apps/api/notification';
 import React, { useEffect, useState, useRef } from 'react';
@@ -53,7 +54,7 @@ import {
 let translateID = [];
 
 export default function TargetArea(props) {
-    const { index, name, translateServiceInstanceList, pluginList, serviceInstanceConfigMap, ...drag } = props;
+    const { index, name, translateServiceInstanceList, pluginList, serviceInstanceConfigMap, onToggle, ...drag } = props;
 
     const [currentTranslateServiceInstanceKey, setCurrentTranslateServiceInstanceKey] = useState(name);
     function getInstanceName(instanceKey, serviceNameSupplier) {
@@ -510,7 +511,20 @@ export default function TargetArea(props) {
                     />
                 </div>
                 {/* content collapse */}
-                <div className='flex'>
+                <div className='flex gap-[2px] pr-[6px]'>
+                    {onToggle && (
+                        <Tooltip content={t('translate.service_off')}>
+                            <Button
+                                size='sm'
+                                isIconOnly
+                                variant='light'
+                                className='h-[20px] w-[20px] min-w-[20px] text-primary'
+                                onPress={() => onToggle(name, false)}
+                            >
+                                <LuPower className='text-[14px]' />
+                            </Button>
+                        </Tooltip>
+                    )}
                     <Button
                         size='sm'
                         isIconOnly
@@ -948,6 +962,49 @@ export default function TargetArea(props) {
                     </CardFooter>
                 </div>
             </animated.div>
+        </Card>
+    );
+}
+
+// A switched-off service: a slim, dimmed row with its name and a power button to turn it back on.
+export function DisabledServiceRow(props) {
+    const { name, pluginList, serviceInstanceConfigMap, onToggle, ...drag } = props;
+    const { t } = useTranslation();
+    const plugin = whetherPluginService(name);
+    const service = getServiceName(name);
+    const icon = plugin ? pluginList?.['translate']?.[service]?.icon : builtinServices[service]?.info?.icon;
+    const fallback = () => (plugin ? pluginList?.['translate']?.[service]?.display ?? service : t(`services.translate.${service}.title`));
+    const label = getDisplayInstanceName((serviceInstanceConfigMap[name] ?? {})[INSTANCE_NAME_CONFIG_KEY], fallback);
+    return (
+        <Card
+            shadow='none'
+            className='rounded-[10px]'
+        >
+            <CardHeader
+                className='flex justify-between py-1 px-[12px] bg-content2 h-[30px] rounded-[10px] opacity-50 hover:opacity-80'
+                {...drag}
+            >
+                <div className='flex items-center gap-[8px] text-[14px] min-w-0'>
+                    {icon && (
+                        <img
+                            src={icon}
+                            className='h-[18px] my-auto grayscale'
+                        />
+                    )}
+                    <span className='truncate line-through decoration-default-400'>{label}</span>
+                </div>
+                <Tooltip content={t('translate.service_on')}>
+                    <Button
+                        size='sm'
+                        isIconOnly
+                        variant='light'
+                        className='h-[20px] w-[20px] min-w-[20px] mr-[-6px]'
+                        onPress={() => onToggle(name, true)}
+                    >
+                        <LuPower className='text-[14px]' />
+                    </Button>
+                </Tooltip>
+            </CardHeader>
         </Card>
     );
 }

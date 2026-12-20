@@ -11,7 +11,7 @@ import { BsPinFill } from 'react-icons/bs';
 
 import LanguageArea from './components/LanguageArea';
 import SourceArea from './components/SourceArea';
-import TargetArea from './components/TargetArea';
+import TargetArea, { DisabledServiceRow } from './components/TargetArea';
 import { windowTypeAtom } from './components/SourceArea';
 import { useAtomValue } from 'jotai';
 import { osType } from '../../utils/env';
@@ -223,6 +223,14 @@ export default function Translate() {
         };
     }, []);
 
+    // Power button on a service card: same switch as Config > Services (`enable` in its config)
+    const toggleService = async (key, enable) => {
+        const cfg = { ...((await store.get(key)) ?? {}), enable };
+        await store.set(key, cfg);
+        await store.save();
+        setServiceInstanceConfigMap((m) => ({ ...m, [key]: cfg }));
+    };
+
     const loadServiceInstanceConfigMap = async () => {
         const config = {};
         for (const serviceInstanceKey of translateServiceInstanceList) {
@@ -325,7 +333,7 @@ export default function Translate() {
                                                     const config = serviceInstanceConfigMap[serviceInstanceKey] ?? {};
                                                     const enable = config['enable'] ?? true;
 
-                                                    return enable ? (
+                                                    return (
                                                         <Draggable
                                                             key={serviceInstanceKey}
                                                             draggableId={serviceInstanceKey}
@@ -336,8 +344,10 @@ export default function Translate() {
                                                                     ref={provided.innerRef}
                                                                     {...provided.draggableProps}
                                                                 >
+                                                                    {enable ? (
                                                                     <TargetArea
                                                                         {...provided.dragHandleProps}
+                                                                        onToggle={toggleService}
                                                                         index={index}
                                                                         name={serviceInstanceKey}
                                                                         translateServiceInstanceList={
@@ -348,12 +358,19 @@ export default function Translate() {
                                                                             serviceInstanceConfigMap
                                                                         }
                                                                     />
+                                                                    ) : (
+                                                                        <DisabledServiceRow
+                                                                            {...provided.dragHandleProps}
+                                                                            name={serviceInstanceKey}
+                                                                            pluginList={pluginList}
+                                                                            serviceInstanceConfigMap={serviceInstanceConfigMap}
+                                                                            onToggle={toggleService}
+                                                                        />
+                                                                    )}
                                                                     <Spacer y={2} />
                                                                 </div>
                                                             )}
                                                         </Draggable>
-                                                    ) : (
-                                                        <></>
                                                     );
                                                 })}
                                         </div>
